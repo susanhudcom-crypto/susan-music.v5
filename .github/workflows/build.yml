@@ -56,7 +56,7 @@ jobs:
           Get-Lib wear androidx.wear.protolayout protolayout-proto 1.0.0 jar
           Get-Lib wear androidx.concurrent concurrent-futures 1.1.0 jar
           Get-Lib wear androidx.annotation annotation-jvm 1.8.0 jar
-          Get-Lib wear com.google.guava listenablefuture 1.0 jar
+          Get-Lib wear com.google.guava listenablefuture "1.0" jar
           Get-Lib wear org.jetbrains.kotlin kotlin-stdlib 2.0.21 jar
           Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-core-jvm 1.9.0 jar
           Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-android 1.9.0 jar

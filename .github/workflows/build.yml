@@ -1,0 +1,74 @@
+name: Build SUSAN Music APK
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Get-ChildItem *.zip | Select-Object -First 1
+          if (-not $zip) { throw "Upload the project zip first" }
+          Expand-Archive $zip.FullName -DestinationPath src
+          $project = Split-Path (Get-ChildItem src -Recurse -Filter build.ps1 | Select-Object -First 1).FullName
+
+          $sdk = $env:ANDROID_HOME
+          $yes = "y`n" * 20
+          $yes | & "$sdk\cmdline-tools\latest\bin\sdkmanager.bat" "build-tools;35.0.0" "platforms;android-35"
+
+          $tc = "$env:RUNNER_TEMP\toolchain"
+          New-Item -ItemType Directory -Force "$tc\jdk21","$tc\build-tools-35.0.0","$tc\platforms-android-35","$tc\gms","$tc\wear" | Out-Null
+          New-Item -ItemType Junction -Path "$tc\jdk21\jdk-21.0.13+9" -Target $env:JAVA_HOME | Out-Null
+          New-Item -ItemType Junction -Path "$tc\build-tools-35.0.0\android-15" -Target "$sdk\build-tools\35.0.0" | Out-Null
+          New-Item -ItemType Junction -Path "$tc\platforms-android-35\android-35" -Target "$sdk\platforms\android-35" | Out-Null
+
+          function Get-Lib($dir, $group, $name, $version, $ext) {
+            $path = "$($group.Replace('.','/'))/$name/$version/$name-$version.$ext"
+            $file = "$tc\$dir\$name-$version.$ext"
+            $repos = "https://dl.google.com/dl/android/maven2", "https://repo1.maven.org/maven2", "https://repo.maven.apache.org/maven2"
+            foreach ($repo in $repos) {
+              Write-Host "Trying $repo/$path"
+              try { Invoke-WebRequest "$repo/$path" -OutFile $file; return } catch { Write-Host "  failed: $($_.Exception.Message)" }
+            }
+            throw "MISSING LIBRARY: $group $name $version ($ext)"
+          }
+          $g = "com.google.android.gms"
+          Get-Lib gms $g play-services-wearable 20.0.1 aar
+          Get-Lib gms $g play-services-base 18.5.0 aar
+          Get-Lib gms $g play-services-basement 18.9.0 aar
+          Get-Lib gms $g play-services-tasks 18.2.0 aar
+          Get-Lib gms androidx.collection collection 1.0.0 jar
+          Get-Lib wear androidx.wear.tiles tiles 1.1.0 aar
+          Get-Lib wear androidx.wear.tiles tiles-proto 1.1.0 jar
+          foreach ($n in "watchface-complications-data-source","watchface-complications-data","watchface-complications") {
+            Get-Lib wear androidx.wear.watchface $n 1.3.0 aar
+          }
+          Get-Lib wear androidx.wear.protolayout protolayout-expression 1.0.0 aar
+          Get-Lib wear androidx.wear.protolayout protolayout-expression-pipeline 1.0.0 aar
+          Get-Lib wear androidx.wear.protolayout protolayout-proto 1.0.0 jar
+          Get-Lib wear androidx.concurrent concurrent-futures 1.1.0 jar
+          Get-Lib wear androidx.annotation annotation-jvm 1.8.0 jar
+          Get-Lib wear com.google.guava listenablefuture 1.0 jar
+          Get-Lib wear org.jetbrains.kotlin kotlin-stdlib 2.0.21 jar
+          Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-core-jvm 1.9.0 jar
+          Get-Lib wear org.jetbrains.kotlinx kotlinx-coroutines-android 1.9.0 jar
+
+          if (Test-Path keystore.jks) { Copy-Item keystore.jks "$project\keystore.jks" }
+          $env:PRISM_TOOLCHAIN = $tc
+          & "$project\build.ps1"
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item "$project\PrismMusic_Android.apk" out\SusanMusic.apk
+          Copy-Item "$project\keystore.jks" out\keystore.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SusanMusic-APK
+          path: out
+a
